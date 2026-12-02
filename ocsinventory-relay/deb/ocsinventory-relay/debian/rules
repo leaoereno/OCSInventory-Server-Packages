@@ -14,6 +14,12 @@ override_dh_strip:
 
 override_dh_shlibdeps:
 
+# dh_dwz can't process the compressed .debug_abbrev section Go has emitted
+# since 1.19 ("Found compressed .debug_abbrev section, not attempting dwz
+# compression"); the standard fix for Go binaries at debhelper-compat 13
+# is to skip it (compat 14+ drops dh_dwz from the sequence entirely).
+override_dh_dwz:
+
 # relay.yaml-sample is staged alongside the binary purely so the build can
 # install it as the real config; it must not end up shipped twice.
 override_dh_install:
