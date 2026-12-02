@@ -14,6 +14,14 @@ override_dh_strip:
 
 override_dh_shlibdeps:
 
+# ocs-relay is an executable, not a shared library: dh_makeshlibs only ever
+# produces a shlibs file when it detects one (manpage: "debhelper will
+# generate a shlibs file automatically if it detects any libraries"), so it
+# has nothing to do here either way. Still needs overriding though - its
+# detection step shells out to a (possibly cross-prefixed, e.g.
+# aarch64-linux-gnu-objdump) objdump that this build doesn't install.
+override_dh_makeshlibs:
+
 # dh_dwz can't process the compressed .debug_abbrev section Go has emitted
 # since 1.19 ("Found compressed .debug_abbrev section, not attempting dwz
 # compression"); the standard fix for Go binaries at debhelper-compat 13
