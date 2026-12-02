@@ -184,11 +184,15 @@ jobs:
           ls -la release-assets
 
       - name: Attach packages to the existing GitHub Release
+        # This job has no checkout step (only download-artifact), so there's
+        # no local git repo for gh to infer a target from - --repo makes
+        # every call explicit instead of adding a checkout just for that.
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGET_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if ! gh release view "${VERSION}" >/dev/null 2>&1; then
-            gh release create "${VERSION}" --title "${VERSION}" --notes "Packages for OCS Relay ${VERSION} (unsigned)."
+          if ! gh release view "${VERSION}" --repo "${TARGET_REPO}" >/dev/null 2>&1; then
+            gh release create "${VERSION}" --repo "${TARGET_REPO}" --title "${VERSION}" --notes "Packages for OCS Relay ${VERSION} (unsigned)."
           fi
-          gh release upload "${VERSION}" release-assets/* --clobber
+          gh release upload "${VERSION}" release-assets/* --repo "${TARGET_REPO}" --clobber
