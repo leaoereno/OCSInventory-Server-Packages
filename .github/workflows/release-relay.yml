@@ -1,0 +1,166 @@
+---
+name: Release (OCS Relay)
+
+# OCS Relay (github.com/leaoereno/OCSInventory-Relay) is not an official
+# OCS Inventory component and versions independently of the backend/
+# frontend/agent/server/snmp-scanner train that release.yml builds in
+# lockstep from a tag on THIS repo - folding it into that matrix would tie
+# its version to theirs. So this is a separate, manually-triggered
+# workflow: run it once a new OCS Relay version has already been tagged
+# and released (by that repo's own release.yml) with its usual assets
+# (ocsinventory-relay-<version>.tar.gz, ocs-relay-<version>-linux-<arch>).
+#
+# Unlike every other component here, ocs-relay ships as a prebuilt static
+# Go binary per architecture, not an interpreted source tree: debian/rules
+# and the .spec just copy the matching binary in, nothing is compiled by
+# dpkg-buildpackage/rpmbuild, which is also what lets -a<arch>/--target
+# cross-produce an arm64 .deb and an aarch64 .rpm from an amd64 runner here.
+#
+# Scope: .deb for amd64+arm64 (matching the binaries OCS Relay's own
+# release.yml already builds), .rpm for the same two arches on one
+# representative target (Rocky Linux 9) rather than the full Fedora/EL
+# matrix release.yml uses for the official components - add more rpm
+# targets to the matrix below if that is ever actually needed.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "OCS Relay version to package (must already be a published release of leaoereno/OCSInventory-Relay, e.g. 0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  VERSION: ${{ inputs.version }}
+  PKG: ocsinventory-relay
+  SOURCE_REPO: leaoereno/OCSInventory-Relay
+
+jobs:
+  build-deb:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential devscripts debhelper dpkg-dev
+
+      - name: Stage the prebuilt binary and config sample
+        run: |
+          set -euo pipefail
+          pkg_dir="${PKG}/deb/${PKG}"
+          share="${pkg_dir}/usr/share/${PKG}"
+          mkdir -p "${share}/config"
+
+          src_url="https://github.com/${SOURCE_REPO}/releases/download/${VERSION}/${PKG}-${VERSION}.tar.gz"
+          echo "fetching ${src_url}"
+          curl -fsSL "${src_url}" -o /tmp/src.tar.gz
+          tar -xzf /tmp/src.tar.gz -C /tmp
+          cp "/tmp/${PKG}/config/relay.yaml-sample" "${share}/config/relay.yaml-sample"
+
+          bin_url="https://github.com/${SOURCE_REPO}/releases/download/${VERSION}/ocs-relay-${VERSION}-linux-${{ matrix.arch }}"
+          echo "fetching ${bin_url}"
+          curl -fsSL "${bin_url}" -o "${share}/ocs-relay"
+          chmod 0755 "${share}/ocs-relay"
+
+      - name: Bump changelog to this version (build-only, not committed)
+        env:
+          DEBFULLNAME: OCS Relay Release
+          DEBEMAIL: ci@ocsinventory-ng.org
+        run: |
+          set -euo pipefail
+          cd "${PKG}/deb/${PKG}"
+          current="$(dpkg-parsechangelog -S Version)"
+          if [[ "${current}" != "${VERSION}-1" ]]; then
+            dch --newversion "${VERSION}-1" --distribution stable "Release ${VERSION}."
+          fi
+
+      - name: Build .deb
+        run: |
+          cd "${PKG}/deb/${PKG}"
+          dpkg-buildpackage -F -a${{ matrix.arch }} -d -us -uc
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: deb-relay-${{ matrix.arch }}
+          path: |
+            ocsinventory-relay/deb/*.deb
+            ocsinventory-relay/deb/*.changes
+
+  build-rpm:
+    runs-on: ubuntu-24.04
+    container: rockylinux/rockylinux:9@sha256:8101994123cf3d0a8fee517bee7f39e555c7d92bd2d9eb3303cc988a0eeed00f
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [{ rpm: x86_64, go: amd64 }, { rpm: aarch64, go: arm64 }]
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install rpm build tooling
+        run: dnf install -y --allowerasing rpm-build rpmdevtools redhat-rpm-config curl
+
+      - name: Fetch the prebuilt binary and config sample into rpm sources
+        run: |
+          set -euo pipefail
+          pkg="${PKG}"
+          src_url="https://github.com/${SOURCE_REPO}/releases/download/${VERSION}/${pkg}-${VERSION}.tar.gz"
+          curl -fsSL "${src_url}" -o /tmp/src.tar.gz
+          tar -xzf /tmp/src.tar.gz -C /tmp
+          cp "/tmp/${pkg}/config/relay.yaml-sample" "${pkg}/rpm/sources/relay.yaml-sample"
+
+          bin_url="https://github.com/${SOURCE_REPO}/releases/download/${VERSION}/ocs-relay-${VERSION}-linux-${{ matrix.arch.go }}"
+          curl -fsSL "${bin_url}" -o "${pkg}/rpm/sources/ocs-relay"
+
+      - name: Bump spec to this version (build-only, not committed)
+        run: |
+          set -euo pipefail
+          spec="${PKG}/rpm/specs/${PKG}.spec"
+          sed -i "s/^%define version .*/%define version ${VERSION}/" "${spec}"
+          sed -i "s/^%define release .*/%define release 1/" "${spec}"
+
+      - name: Build .rpm
+        run: |
+          set -euo pipefail
+          pkg="${PKG}"
+          rpmdev-setuptree
+          cp -f "${pkg}"/rpm/sources/* ~/rpmbuild/SOURCES/
+          cp -f "${pkg}/rpm/specs/${pkg}.spec" ~/rpmbuild/SPECS/
+          rpmbuild --target "${{ matrix.arch.rpm }}" -ba ~/rpmbuild/SPECS/"${pkg}".spec
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: rpm-relay-${{ matrix.arch.rpm }}
+          path: |
+            /github/home/rpmbuild/RPMS/**/*.rpm
+            /github/home/rpmbuild/SRPMS/**/*.src.rpm
+
+  publish:
+    needs: [build-deb, build-rpm]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          path: artifacts
+
+      - name: Flatten artifact layout
+        run: |
+          mkdir -p release-assets
+          find artifacts -type f \( -name '*.deb' -o -name '*.rpm' \) -exec cp -f {} release-assets/ \;
+          ls -la release-assets
+
+      - name: Attach packages to the existing GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "${VERSION}" >/dev/null 2>&1; then
+            gh release create "${VERSION}" --title "${VERSION}" --notes "Packages for OCS Relay ${VERSION} (unsigned)."
+          fi
+          gh release upload "${VERSION}" release-assets/* --clobber

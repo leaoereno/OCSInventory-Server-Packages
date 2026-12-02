@@ -1,0 +1,2 @@
+usr/share/ocsinventory-relay/* usr/share/ocsinventory-relay/
+lib/systemd/system/* lib/systemd/system/

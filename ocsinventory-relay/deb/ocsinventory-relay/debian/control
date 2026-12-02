@@ -1,0 +1,20 @@
+Source: ocsinventory-relay
+Section: ocsinventory
+Priority: optional
+Maintainer: Rafael Leão Ereno <rafael.ereno.3@globalhitss.com.br>
+Homepage: https://github.com/leaoereno/OCSInventory-Relay
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Build-Depends:
+ debhelper-compat (= 13)
+
+Package: ocsinventory-relay
+Architecture: any
+Depends: ${misc:Depends},
+ adduser
+Description: OCS Inventory Relay
+ TCP-passthrough relay that lets agents and the SNMP Scanner on an isolated
+ subnet reach an OCS Inventory backend through a single firewall rule,
+ instead of opening the whole subnet. Operates purely at the TCP level and
+ never terminates TLS, so agents keep validating the backend's real
+ certificate exactly as if the relay were not there.

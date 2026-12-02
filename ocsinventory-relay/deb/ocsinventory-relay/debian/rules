@@ -1,0 +1,28 @@
+#!/usr/bin/make -f
+
+SHARE = usr/share/ocsinventory-relay
+ETC   = etc/ocsinventory-relay
+
+%:
+	dh $@
+
+# ocs-relay is staged here as a prebuilt static (CGO_ENABLED=0) binary, not
+# source: there is nothing to compile, strip, or shared-lib-dep-scan.
+override_dh_auto_build:
+
+override_dh_strip:
+
+override_dh_shlibdeps:
+
+# relay.yaml-sample is staged alongside the binary purely so the build can
+# install it as the real config; it must not end up shipped twice.
+override_dh_install:
+	mkdir -p $(ETC)
+	cp $(SHARE)/config/relay.yaml-sample $(ETC)/relay.yaml
+	rm -rf $(SHARE)/config
+	chmod 0755 $(SHARE)/ocs-relay
+	dh_install
+
+# Shipped disabled: nothing is configured yet at install time.
+override_dh_installsystemd:
+	dh_installsystemd --no-enable --no-start

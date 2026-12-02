@@ -1,0 +1,24 @@
+[Unit]
+Description=OCS Inventory Relay
+Documentation=https://github.com/leaoereno/OCSInventory-Relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ocsrelay
+Group=ocsrelay
+ExecStart=/usr/share/ocsinventory-relay/ocs-relay -config /etc/ocsinventory-relay/relay.yaml
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

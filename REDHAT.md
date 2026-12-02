@@ -57,6 +57,12 @@ cp ocsinventory-backend/rpm/specs/ocsinventory-backend.spec ~/rpmbuild/SPECS/
 
 > [!NOTE]
 > Ensure all source files and archives required by the spec files (e.g. `ocsinventory-cli`, `install.sh`, etc. for the agent, or the release tarball `ocsinventory-[backend|frontend|snmp-scanner]-X.X.X.tar.gz` for the backend/frontend/SNMP scanner) are placed in `~/rpmbuild/SOURCES/`.
+>
+> OCS Relay (packaged separately, see [README.md](README.md#ocs-relay-packaging))
+> needs `ocs-relay` (the prebuilt binary for the target architecture, renamed
+> from `ocs-relay-X.X.X-linux-<arch>`), `relay.yaml-sample` (from its release
+> tarball) and `ocsinventory-relay.service` in `~/rpmbuild/SOURCES/` instead -
+> there is no upstream tarball to unpack for it.
 
 Navigate to your RPM build directory:
 

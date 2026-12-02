@@ -82,6 +82,19 @@ The -us -ui -uc arguments means:
 >   -C ocsinventory-snmp-scanner/deb/ocsinventory-snmp-scanner/usr/share
 > ```
 
+> [!NOTE]
+> OCS Relay is packaged separately (see [README.md](README.md#ocs-relay-packaging))
+> and ships a prebuilt binary, not source: stage it and its config sample
+> yourself before building (see [release-relay.yml](.github/workflows/release-relay.yml)
+> for the exact commands this expects):
+>
+> ```bash
+> share=ocsinventory-relay/deb/ocsinventory-relay/usr/share/ocsinventory-relay
+> mkdir -p "$share/config"
+> cp ocs-relay-X.X.X-linux-amd64 "$share/ocs-relay" && chmod 0755 "$share/ocs-relay"
+> cp relay.yaml-sample "$share/config/relay.yaml-sample"
+> ```
+
 ## Package files ouput
 
 Building the package will output different files in the parent folder.

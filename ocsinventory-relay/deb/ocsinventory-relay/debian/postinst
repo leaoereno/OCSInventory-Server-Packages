@@ -1,0 +1,34 @@
+#!/bin/sh
+set -e
+
+PKG=ocsinventory-relay
+CONFDIR=/etc/$PKG
+
+case "$1" in
+    configure)
+        if ! getent passwd ocsrelay >/dev/null; then
+            adduser --system --group --no-create-home --home /nonexistent \
+                    --shell /usr/sbin/nologin ocsrelay >/dev/null
+        fi
+
+        # The relay only ever reads this file (unlike the SNMP Scanner,
+        # which rewrites its own config), so it does not need to be owned
+        # by the service's own user - root:ocsrelay, group-readable, is
+        # tighter.
+        chown root:ocsrelay "$CONFDIR/relay.yaml"
+        chmod 0640 "$CONFDIR/relay.yaml"
+
+        if [ -z "$2" ]; then
+            echo "==============================================================================="
+            echo "= OCS Inventory Relay installed.                                             ="
+            echo "=                                                                             ="
+            echo "= 1. Configure it:   /etc/ocsinventory-relay/relay.yaml                       ="
+            echo "= 2. Start it:       systemctl enable --now ocsinventory-relay.service        ="
+            echo "==============================================================================="
+        fi
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

@@ -111,6 +111,36 @@ ocsinventory-agent/
         ocsinventory-cli
 ```
 
+```
+ocsinventory-relay/
+  rpm/
+    sources/
+      ocs-relay
+      relay.yaml-sample
+      ocsinventory-relay.service
+    specs/
+      ocsinventory-relay.spec
+  deb/
+    ocsinventory-relay/
+      debian/
+      lib/systemd/system/
+        ocsinventory-relay.service
+      usr/share/ocsinventory-relay/
+```
+
+## OCS Relay packaging
+
+[OCS Relay](https://github.com/leaoereno/OCSInventory-Relay) is not one of
+the official components above and versions independently of them, so it is
+not part of [release.yml](.github/workflows/release.yml)'s synchronized,
+tag-triggered build. It is packaged by its own
+[release-relay.yml](.github/workflows/release-relay.yml), triggered
+manually (`workflow_dispatch`) once a new OCS Relay version has already
+been tagged and released upstream. Unlike every component above, it ships
+as a prebuilt static Go binary per architecture rather than an interpreted
+source tree, so `debian/rules`/the `.spec` just install the matching binary
+- nothing is compiled by `dpkg-buildpackage`/`rpmbuild`.
+
 ## Build .deb
 
 For debian package creation instructions, see [DEBIAN.md](DEBIAN.md).
