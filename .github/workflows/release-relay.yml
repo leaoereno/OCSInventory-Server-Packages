@@ -21,6 +21,11 @@ name: Release (OCS Relay)
 # representative target (Rocky Linux 9) rather than the full Fedora/EL
 # matrix release.yml uses for the official components - add more rpm
 # targets to the matrix below if that is ever actually needed.
+#
+# Requires the RELAY_RELEASE_TOKEN repo secret: OCSInventory-Relay is
+# private, so fetching its release assets needs a token with read access to
+# it (the default GITHUB_TOKEN here only covers this repo). See README.md
+# ("OCS Relay packaging") for its exact scope and how to set it.
 on:
   workflow_dispatch:
     inputs:
@@ -52,21 +57,28 @@ jobs:
           sudo apt-get install -y build-essential devscripts debhelper dpkg-dev
 
       - name: Stage the prebuilt binary and config sample
+        # OCSInventory-Relay is private: an unauthenticated fetch of its
+        # release assets 404s. RELAY_RELEASE_TOKEN is scoped to this step
+        # only (not the job or workflow env) and never printed - gh itself
+        # doesn't echo it, and GitHub masks it in logs regardless.
+        env:
+          GH_TOKEN: ${{ secrets.RELAY_RELEASE_TOKEN || github.token }}
         run: |
           set -euo pipefail
           pkg_dir="${PKG}/deb/${PKG}"
           share="${pkg_dir}/usr/share/${PKG}"
           mkdir -p "${share}/config"
 
-          src_url="https://github.com/${SOURCE_REPO}/releases/download/${VERSION}/${PKG}-${VERSION}.tar.gz"
-          echo "fetching ${src_url}"
-          curl -fsSL "${src_url}" -o /tmp/src.tar.gz
-          tar -xzf /tmp/src.tar.gz -C /tmp
+          mkdir -p /tmp/relay-release
+          gh release download "${VERSION}" --repo "${SOURCE_REPO}" \
+            --pattern "${PKG}-${VERSION}.tar.gz" \
+            --pattern "ocs-relay-${VERSION}-linux-${{ matrix.arch }}" \
+            --dir /tmp/relay-release --clobber
+
+          tar -xzf "/tmp/relay-release/${PKG}-${VERSION}.tar.gz" -C /tmp
           cp "/tmp/${PKG}/config/relay.yaml-sample" "${share}/config/relay.yaml-sample"
 
-          bin_url="https://github.com/${SOURCE_REPO}/releases/download/${VERSION}/ocs-relay-${VERSION}-linux-${{ matrix.arch }}"
-          echo "fetching ${bin_url}"
-          curl -fsSL "${bin_url}" -o "${share}/ocs-relay"
+          cp "/tmp/relay-release/ocs-relay-${VERSION}-linux-${{ matrix.arch }}" "${share}/ocs-relay"
           chmod 0755 "${share}/ocs-relay"
 
       - name: Bump changelog to this version (build-only, not committed)
@@ -107,16 +119,32 @@ jobs:
         run: dnf install -y --allowerasing rpm-build rpmdevtools redhat-rpm-config curl
 
       - name: Fetch the prebuilt binary and config sample into rpm sources
+        # Same private-repo problem as build-deb, but the gh CLI isn't on
+        # this bare container image (only curl and python3, the latter
+        # already required by dnf itself) - so this resolves each asset's
+        # id via the API and downloads it with a bearer token instead,
+        # which is what gh release download does under the hood anyway.
+        # RELAY_RELEASE_TOKEN is scoped to this step only; never echoed.
+        env:
+          GH_TOKEN: ${{ secrets.RELAY_RELEASE_TOKEN || github.token }}
         run: |
           set -euo pipefail
           pkg="${PKG}"
-          src_url="https://github.com/${SOURCE_REPO}/releases/download/${VERSION}/${pkg}-${VERSION}.tar.gz"
-          curl -fsSL "${src_url}" -o /tmp/src.tar.gz
+
+          fetch_asset() {
+            local filename="$1" out="$2" asset_id
+            asset_id="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
+              "https://api.github.com/repos/${SOURCE_REPO}/releases/tags/${VERSION}" \
+              | python3 -c "import json, sys; d = json.load(sys.stdin); name = sys.argv[1]; print(next(a['id'] for a in d['assets'] if a['name'] == name))" "${filename}")"
+            curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/octet-stream" \
+              "https://api.github.com/repos/${SOURCE_REPO}/releases/assets/${asset_id}" -o "${out}"
+          }
+
+          fetch_asset "${pkg}-${VERSION}.tar.gz" /tmp/src.tar.gz
           tar -xzf /tmp/src.tar.gz -C /tmp
           cp "/tmp/${pkg}/config/relay.yaml-sample" "${pkg}/rpm/sources/relay.yaml-sample"
 
-          bin_url="https://github.com/${SOURCE_REPO}/releases/download/${VERSION}/ocs-relay-${VERSION}-linux-${{ matrix.arch.go }}"
-          curl -fsSL "${bin_url}" -o "${pkg}/rpm/sources/ocs-relay"
+          fetch_asset "ocs-relay-${VERSION}-linux-${{ matrix.arch.go }}" "${pkg}/rpm/sources/ocs-relay"
 
       - name: Bump spec to this version (build-only, not committed)
         run: |

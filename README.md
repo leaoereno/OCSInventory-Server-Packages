@@ -141,6 +141,27 @@ as a prebuilt static Go binary per architecture rather than an interpreted
 source tree, so `debian/rules`/the `.spec` just install the matching binary
 - nothing is compiled by `dpkg-buildpackage`/`rpmbuild`.
 
+### Required secret: `RELAY_RELEASE_TOKEN`
+
+`OCSInventory-Relay` is a private repository, so fetching its release
+assets (the source tarball and the prebuilt binaries) needs a token with
+read access to it - the `GITHUB_TOKEN` this workflow gets automatically
+only covers this repo (`OCSInventory-Server-Packages`), not a different
+private one.
+
+Create a **fine-grained personal access token**, scoped to the single
+repository `leaoereno/OCSInventory-Relay`, with **Contents: Read-only**
+permission (nothing else), then set it as a secret on this repo:
+
+```bash
+gh secret set RELAY_RELEASE_TOKEN --repo leaoereno/OCSInventory-Server-Packages
+```
+
+(pastes the token value interactively; never pass it as a command-line
+argument or commit it anywhere). Until this secret exists,
+`release-relay.yml` falls back to `GITHUB_TOKEN` and fails with a 404
+fetching the Relay release assets.
+
 ## Build .deb
 
 For debian package creation instructions, see [DEBIAN.md](DEBIAN.md).
